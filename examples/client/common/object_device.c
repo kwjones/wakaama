@@ -65,6 +65,24 @@
 #include <string.h>
 #include <time.h>
 
+// mpy01: application hooks for Device object resources this file doesn't
+// implement at all (LwM2M 1.1 additions 17-21 -- Device Type/Hardware
+// Version/Software Version/Battery Status/Memory Total -- plus 22,
+// ExtDevInfo). Weak no-op definitions so this file still links unchanged
+// when the application doesn't override them. See
+// components/wakaama_port/lwm2m_client_task.c for the real implementation
+// (wakaama_client_set_device_resource_int/str/array()).
+__attribute__((weak)) int mpy01_device_extra_reslist(uint16_t *out, int max) {
+    (void)out;
+    (void)max;
+    return 0;
+}
+
+__attribute__((weak)) bool mpy01_device_extra_value(lwm2m_data_t *dataP) {
+    (void)dataP;
+    return false;
+}
+
 #define PRV_MANUFACTURER "Open Mobile Alliance"
 #define PRV_MODEL_NUMBER "Lightweight M2M Client"
 #define PRV_SERIAL_NUMBER "345000123"
@@ -345,6 +363,12 @@ static uint8_t prv_set_value(lwm2m_data_t *dataP, device_data_t *devDataP) {
         return COAP_205_CONTENT;
 
     default:
+        // mpy01: resource ids this file doesn't implement (17-22) --
+        // give the application a chance to supply a value before
+        // falling back to 404.
+        if (mpy01_device_extra_value(dataP)) {
+            return COAP_205_CONTENT;
+        }
         return COAP_404_NOT_FOUND;
     }
 }
@@ -373,12 +397,21 @@ static uint8_t prv_device_read(lwm2m_context_t *contextP, uint16_t instanceId, i
                               RES_O_CURRENT_TIME, RES_O_UTC_OFFSET, RES_O_TIMEZONE, RES_M_BINDING_MODES};
         int nbRes = sizeof(resList) / sizeof(uint16_t);
 
-        *dataArrayP = lwm2m_data_new(nbRes);
+        // mpy01: append any application-supplied resources this file
+        // doesn't otherwise list (17-22) so they show up in a full-object
+        // read too, not just a targeted single-resource one.
+        uint16_t extraList[8];
+        int nbExtra = mpy01_device_extra_reslist(extraList, 8);
+
+        *dataArrayP = lwm2m_data_new(nbRes + nbExtra);
         if (*dataArrayP == NULL)
             return COAP_500_INTERNAL_SERVER_ERROR;
-        *numDataP = nbRes;
+        *numDataP = nbRes + nbExtra;
         for (i = 0; i < nbRes; i++) {
             (*dataArrayP)[i].id = resList[i];
+        }
+        for (i = 0; i < nbExtra; i++) {
+            (*dataArrayP)[nbRes + i].id = extraList[i];
         }
     }
 
