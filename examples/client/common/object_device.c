@@ -644,7 +644,14 @@ lwm2m_object_t *get_object_device(void) {
             ((device_data_t *)deviceObj->userData)->battery_level = PRV_BATTERY_LEVEL;
             ((device_data_t *)deviceObj->userData)->free_memory = PRV_MEMORY_FREE;
             ((device_data_t *)deviceObj->userData)->error = PRV_ERROR_CODE;
-            ((device_data_t *)deviceObj->userData)->time = 1367491215;
+            // mpy01: was a hardcoded 1367491215 (an arbitrary leftover Unix
+            // timestamp, ~2013-05-02, from this upstream example) added on
+            // top of time(NULL) for every device -- meaning /3/0/13
+            // (Current Time) never reflected the real clock even after a
+            // correct NTP sync. 0 means it reports the real system clock
+            // as-is until a server (or the application) explicitly writes
+            // an offset via /3/0/13's own Write handling below.
+            ((device_data_t *)deviceObj->userData)->time = 0;
             strcpy(((device_data_t *)deviceObj->userData)->time_offset, "+01:00"); // NOSONAR
         } else {
             lwm2m_free(deviceObj->instanceList);
