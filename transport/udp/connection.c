@@ -26,15 +26,19 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
-// MPY01 local patch: the fprintf(stderr, ...)/output_buffer() calls below
-// (this project's platform.c wires lwm2m_printf and friends to plain
-// stderr) proved unreliable to observe in real time on ESP32 -- see
+// MPY01 local patch: the original fprintf(stderr, ...)/output_buffer()
+// calls here (this project's platform.c wires lwm2m_printf and friends to
+// plain stderr) proved unreliable to observe in real time on ESP32 -- see
 // components/wakaama_port/lwm2m_client_task.c's own dbg()/dbg_hex(), which
 // capture into an in-memory ring buffer retrievable from MicroPython via
-// lwm2m.debug_log() instead. This hook lets the send path report there
-// too, matching the visibility the receive path already has. Weak so this
-// file still links standalone (e.g. in Wakaama's own example apps) without
-// providing an implementation.
+// lwm2m.debug_log() instead, and are gated by lwm2m.set_verbose() for
+// real-time output. This hook lets the send path report there too,
+// matching the visibility the receive path already has -- and replaces
+// the original fprintf/output_buffer calls below entirely (removed; they
+// were unconditional and bypassed set_verbose(), so the "Sending"/hex
+// dump lines kept appearing even with verbose logging turned off). Weak
+// so this file still links standalone (e.g. in Wakaama's own example
+// apps) without providing an implementation.
 __attribute__((weak)) void mpy01_log_send(const char *addr_str, uint16_t port, const uint8_t *buffer, size_t length) {
     (void)addr_str;
     (void)port;
@@ -190,10 +194,6 @@ int lwm2m_connection_send(lwm2m_connection_t *connP, uint8_t *buffer, size_t len
     if (ret < 0) {
         return ret;
     }
-
-    fprintf(stderr, "Sending %zu bytes to [%s]:%hu\r\n", length, s, ntohs(port));
-
-    output_buffer(stderr, buffer, length, 0);
 
     mpy01_log_send(s, ntohs(port), buffer, length); // MPY01 local patch, see top of file
 
